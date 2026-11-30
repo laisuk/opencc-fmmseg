@@ -6,12 +6,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [0.13.2] - Unreleased
+## [0.13.2] - 2026-11-30
 
 ### Changed
 
 - Updated dictionary data.
-- CLI: added `-v` / `--version` flags.
+- Added `-v` and `--version` to `opencc-rs` and `dict-generate`.
 - Updated the local Python package to align with current C API features.
 
 ### Fixed
@@ -51,7 +51,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   Pipeline order remains normalization, OpenCC/punctuation conversion, then DeTofu.
 - Existing String-returning signatures, C ABI, FMM matching, custom mapping precedence, and append/reuse behavior
   of `detofu_into()` remain unchanged. `DetofuMap::detofu()` retains its original writer.
-- Added allocation benchmarks and an [allocation review](benches/allocation_review.md), including measured gains,
+- Added allocation benchmarks and
+  an [allocation review](https://github.com/laisuk/opencc-fmmseg/blob/v0.13.1/benches/allocation_review.md), including
+  measured gains,
   standalone timing regressions, and rejected optimizations. No universal speedup is claimed.
 - Cleaned up Rust Clippy warnings across the core library and C API without changing runtime behavior.
 - Improved C API safety contracts by marking FFI functions that require caller-enforced pointer validity as
@@ -839,7 +841,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 <!-- Version comparison links -->
 
 [0.13.2]: https://github.com/laisuk/opencc-fmmseg/compare/v0.13.1...HEAD
-[0.13.1]: https://github.com/laisuk/opencc-fmmseg/compare/v0.13.0...HEAD
+[0.13.1]: https://github.com/laisuk/opencc-fmmseg/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/laisuk/opencc-fmmseg/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/laisuk/opencc-fmmseg/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/laisuk/opencc-fmmseg/compare/v0.11.5...v0.12.0

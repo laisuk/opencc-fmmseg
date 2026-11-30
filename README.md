@@ -68,7 +68,8 @@ include/ # C API header + C++ helper header
 ## ✨ Features
 
 - 📦 **Unified CLI & Library** — Convert between Simplified and Traditional Chinese via a single, consistent interface.
-- 🔍 **Lexicon-driven segmentation** — Uses `OpenCC` dictionaries with maximum-matching (FMM) and phrase-level masking for
+- 🔍 **Lexicon-driven segmentation** — Uses `OpenCC` dictionaries with maximum-matching (FMM) and phrase-level masking
+  for
   accurate linguistic conversion.
 - ⚡ **High performance** — Optimized with **Rayon parallelism**, private bit-mask gating, and zero-copy string views for
   near-native throughput.
@@ -99,7 +100,8 @@ The browser demo also supports:
   conversion.
 - **PDF processing:** Extract PDF text using PDFium, with optional CJK paragraph reflow, page headers, custom heading
   patterns, and untrusted text filtering.
-- **PDF-to-TXT conversion:** Drop a PDF into the document conversion area to extract its text, apply `OpenCC` conversion,
+- **PDF-to-TXT conversion:** Drop a PDF into the document conversion area to extract its text, apply `OpenCC`
+  conversion,
   and download the result as UTF-8 TXT.
 - **Encoding detection:** Automatically detect common CJK text encodings, including UTF-8, UTF-16, GB18030, Big5, and
   Shift-JIS.
@@ -125,18 +127,17 @@ cargo build --release --workspace
 
 ## 📚 Library Usage
 
-You can also use `opencc-fmmseg` as a library:  
-To use `opencc-fmmseg` in your project, add this to your `Cargo.toml`:
+Add `opencc-fmmseg` to your project's `Cargo.toml`.
 
 ```toml
 [dependencies]
-opencc-fmmseg = "0.13.0"
+opencc-fmmseg = "0.13.2"
 ```
 
-### v0.13.0: Small Seal Script and dictionary generation
+### Small Seal Script and dictionary generation
 
 The Rust API supports all 24 configurations through `OpenccConfig`, string names,
-and direct helpers. New Seal names are `s2seal`, `t2seal`, `seal2s`, and `seal2t`.
+and direct helpers. The Seal configurations are `s2seal`, `t2seal`, `seal2s`, and `seal2t`.
 
 ```rust
 use opencc_fmmseg::{OpenCC, OpenccConfig};
@@ -156,7 +157,8 @@ are not guaranteed to preserve the original text.
 `dictionary-build`. Enable it only when generating compressed dictionary artifacts:
 
 ```toml
-opencc-fmmseg = { version = "0.13.0", features = ["dictionary-build"] }
+[dependencies]
+opencc-fmmseg = { version = "0.13.2", features = ["dictionary-build"] }
 ```
 
 Normal conversion, custom overlays, compressed dictionary loading, and uncompressed
@@ -451,7 +453,8 @@ fn main() {
 ```
 
 All curated extended mappings are one Unicode scalar value to one Unicode scalar value. Unmapped characters are
-preserved unchanged. These APIs are independent of `OpenCC` conversion dictionaries, segmentation, regional variants, IDS
+preserved unchanged. These APIs are independent of `OpenCC` conversion dictionaries, segmentation, regional variants,
+IDS
 handling, script detection, and punctuation conversion.
 
 Compatibility normalization remains optional because it changes Unicode code points and some callers need exact
@@ -499,7 +502,8 @@ allocation, pass `as_ref()` onward or retain an existing owned buffer as above.
 Built-in tables may allocate on first initialization even when the result is borrowed.
 `DetofuMap::detofu_cow` supports the same approach with custom mappings. See the
 [DeTofu guide](DETOFU_USER_GUIDE.md#borrowed-results-and-buffer-reuse) and
-[benchmark review](benches/allocation_review.md) for details and measured tradeoffs.
+[benchmark review](https://github.com/laisuk/opencc-fmmseg/blob/v0.13.1/benches/allocation_review.md) for details and
+measured tradeoffs.
 
 The CLI uses these borrowed paths automatically with its existing normalization
 and DeTofu flags. No flags or defaults change, and conversion/punctuation still
@@ -698,6 +702,8 @@ opencc-rs          # CLI plain text and Office document text converter
 opencc-clip        # Convert from clipboard, auto detect config
 dict-generate      # Generate dictionary ZSTD, CBOR or JSON files
 ```
+
+Use `-v` or `--version` with `opencc-rs` and `dict-generate` to print their version information.
 
 ## Usage
 
@@ -901,12 +907,15 @@ continues to deliver stable near-linear scaling across large text corpora.
 
 ## Projects That Use opencc-fmmseg
 
-- [opencc-fmmseg-gui](https://github.com/laisuk/opencc-fmmseg-gui) : A modern cross-platform Chinese text converter GUI
+- [opencc-fmmseg-gui](https://github.com/laisuk/opencc-fmmseg-gui): A modern cross-platform Chinese text converter GUI
   built with `Tauri` + `Vite` and powered by the Rust `opencc-fmmseg` engine.
 
-- [opencc-fmmseg-wasm](https://github.com/laisuk/opencc-fmmseg-wasm) : WebAssembly bindings for `opencc-fmmseg`,
-  providing Chinese text conversion, compatibility normalization, DeTofu, custom dictionaries, and Office/EPUB
-  conversion for browsers and Node.js.
+- [opencc-fmmseg-wasm](https://github.com/laisuk/opencc-fmmseg-wasm): WebAssembly bindings for `opencc-fmmseg`,
+  providing 24 Chinese conversion configurations, custom dictionaries, Unicode compatibility normalization,
+  DeTofu, and Office/EPUB conversion for browsers and JavaScript runtimes. Includes a fully client-side
+  [live demo](https://laisuk.github.io/opencc-fmmseg-wasm/) featuring PDFium-powered PDF text extraction,
+  CJK paragraph reflow, document text extraction, automatic encoding detection, and a responsive CodeMirror
+  editor. Also provides a zero-dependency Node.js CLI.
 
 ---
 

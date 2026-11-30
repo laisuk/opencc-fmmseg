@@ -195,25 +195,9 @@ impl DictionaryMaxlength {
 
     /// Loads the default dictionary from an **embedded Zstd-compressed CBOR blob**.
     ///
-    /// This method is the fastest way to load the OpenCC dictionary at runtime,
-    /// because the dictionary is:
-    ///
-    /// - **Embedded** in the binary at compile time via [`include_bytes!`].
-    /// - **Pre-serialized** in CBOR format for compactness and fast parsing.
-    /// - **Compressed** with Zstandard (Zstd) to reduce binary size.
-    ///
-    /// # Behavior
-    /// 1. Reads the embedded `dicts/dictionary_maxlength.zstd` file directly from the binary.
-    /// 2. Decompresses the Zstd data into raw CBOR bytes.
-    /// 3. Deserializes the CBOR into a [`DictionaryMaxlength`] structure.
-    /// 4. Calls [`finish`](#method.finish) to populate all starter indexes.
-    ///
-    /// # Advantages
-    /// - **No disk I/O**: The dictionary is built into the compiled binary.
-    /// - **Fast startup**: CBOR decoding + Zstd decompression is much faster
-    ///   than parsing 18+ plaintext `.txt` files.
-    /// - **Smaller binaries**: The Zstd-compressed CBOR blob is significantly smaller
-    ///   than raw text or even uncompressed CBOR.
+    /// Decodes the artifact compiled into the binary and calls [`Self::finish`]
+    /// to prepare the dictionary for conversion. This performs no runtime file
+    /// I/O and requires no optional Cargo features.
     ///
     /// # Example
     /// ```
@@ -228,7 +212,8 @@ impl DictionaryMaxlength {
     /// - [`DictionaryError::CborParseError`] if CBOR deserialization fails.
     ///
     /// # See also
-    /// - [`from_dicts`](#method.from_dicts) — loads from plaintext `.txt` files.
+    /// - [`Self::from_dicts`] parses the bundled plaintext dictionaries.
+    /// - [`Self::load_cbor_compressed`] loads an external compressed artifact.
     pub fn from_zstd() -> Result<Self, DictionaryError> {
         let compressed_data = include_bytes!("dicts/dictionary_maxlength.zstd");
 
@@ -1298,7 +1283,8 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
     ///
     /// Reads artifacts produced by `save_cbor_compressed` (available with the
     /// `dictionary-build` feature) or the `dict-generate` CLI. Loading does not
-    /// require that feature and uses the built-in pure-Rust Zstandard decoder.
+    /// require that feature and uses the built-in pure-Rust Zstandard decoder,
+    /// which accepts frame windows up to 128 MiB.
     ///
     /// This function loads the dictionary by:
     ///
@@ -1315,15 +1301,12 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
     /// * `path` — Path to a Zstd-compressed CBOR dictionary
     ///   (e.g. `dictionary_maxlength.zstd`).
     ///
-    /// # Returns
+    /// # Errors
     ///
-    /// - `Ok(DictionaryMaxlength)` if decoding succeeds
-    /// - `Err(DictionaryError)` if the file cannot be opened, decompressed, or parsed
-    ///
-    /// # Notes
-    ///
-    /// Zstd compression makes large dictionary bundles highly compact while
-    /// maintaining fast load times.
+    /// - [`DictionaryError::IoError`] if the file cannot be read or Zstandard
+    ///   decoding fails. Decode failures use [`io::ErrorKind::InvalidData`].
+    /// - [`DictionaryError::CborParseError`] if the decoded bytes cannot be
+    ///   deserialized as a dictionary.
     pub fn load_cbor_compressed(path: &str) -> Result<DictionaryMaxlength, DictionaryError> {
         let compressed = fs::read(path).map_err(DictionaryError::IoError)?;
 

@@ -33,6 +33,8 @@
 //!   Use [`OpenccConfig::parse`] to validate names supplied by users.
 //! - Use [`DictionaryMaxlength`] to load an external dictionary or apply a
 //!   custom overlay, then pass it to [`OpenCC::from_dictionary`].
+//! - Use [`OpenCC::zho_check`] for a quick, dictionary-based estimate of
+//!   whether a sample contains Traditional or Simplified forms.
 //!
 //! Import public types and functions from the crate root, for example
 //! `opencc_fmmseg::DictionaryMaxlength`.
@@ -51,7 +53,7 @@
 //! | `tw2t` / `tw2tp` | [`OpenCC::tw2t`] / [`OpenCC::tw2tp`] | Taiwan variants to Traditional |
 //! | `t2jp` / `jp2t` | [`OpenCC::t2jp`] / [`OpenCC::jp2t`] | Traditional and Japanese kanji variants |
 //! | `s2seal` / `t2seal` | [`OpenCC::s2seal`] / [`OpenCC::t2seal`] | Simplified/Traditional to Small Seal Script |
-//! | `seal2s` / `seal2t` | [`OpenCC::seal2s`] / [`OpenCC::seal2t`] | Small Seal Script to Simplified/Traditional; |
+//! | `seal2s` / `seal2t` | [`OpenCC::seal2s`] / [`OpenCC::seal2t`] | Small Seal Script to Simplified/Traditional |
 //!
 //! Regional configurations ending in `p` include regional vocabulary mappings.
 //! The `punctuation` flag is independent of the configuration name. With the
@@ -94,10 +96,16 @@
 //!
 //! ```toml
 //! [dependencies]
-//! opencc-fmmseg = { version = "0.13.1", features = ["dictionary-build"] }
+//! opencc-fmmseg = { version = "0.13.2", features = ["dictionary-build"] }
 //! ```
 //!
 //! # Custom Dictionaries
+//!
+//! Load an embedded dictionary with [`DictionaryMaxlength::from_zstd`], a
+//! plaintext directory with [`DictionaryMaxlength::from_dicts_at`], an
+//! uncompressed CBOR file with [`DictionaryMaxlength::deserialize_from_cbor`],
+//! or a Zstandard-compressed CBOR file with
+//! [`DictionaryMaxlength::load_cbor_compressed`].
 //!
 //! Use [`CustomDictSpec`] for in-memory pairs or [`CustomDictFileSpec`] with
 //! [`DictionaryMaxlength::with_custom_dict_files`] for text files. Each
@@ -140,8 +148,10 @@
 //!
 //! The Rust diagnostics exposed by [`OpenCC::get_last_error`] and
 //! [`DictionaryMaxlength::get_last_error`] are separate and process-wide.
-//! Conversion clears the OpenCC diagnostic. A successful dictionary operation
-//! may leave an earlier dictionary diagnostic in place.
+//! A successful conversion clears the OpenCC diagnostic. Other threads can
+//! change these diagnostics between an operation and a read. Use the returned
+//! `Result` from dictionary loaders to handle errors for a specific call,
+//! since a successful dictionary operation can leave an earlier diagnostic in place.
 //!
 //! # Optional Text Processing
 //!

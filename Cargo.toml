@@ -32,6 +32,9 @@ include = [
     "src/rustc_hash/VENDOR_NOTES.md",
     "src/rustc_hash/LICENSE-MIT",
     "src/rustc_hash/LICENSE-APACHE",
+    "src/zstd/LICENSE-RUZSTD",
+    "src/zstd/NOTICE.md",
+    "src/zstd/README.md",
     # Embedded dictionaries
     "src/dictionary_lib/dicts/*.zstd",
     # Embedded data files

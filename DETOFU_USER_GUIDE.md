@@ -90,7 +90,8 @@ input can stay borrowed, and `detofu_into()` for a reusable destination buffer.
 The `*_into()` methods append without clearing existing contents and retain their
 allocation reuse. Calling `into_owned()` on a borrowed Cow creates a copy.
 `DetofuMap::detofu()` retains its original implementation; borrowed APIs do not
-guarantee a speedup for every workload. See the [allocation review](benches/allocation_review.md).
+guarantee a speedup for every workload. See the
+[allocation review](https://github.com/laisuk/opencc-fmmseg/blob/v0.13.1/benches/allocation_review.md).
 
 For a full pipeline, borrow optional normalization with the corresponding
 `OpenCC::normalize_*_cow()` method, convert its `as_ref()`, then apply DeTofu.

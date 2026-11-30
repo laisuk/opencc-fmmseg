@@ -615,7 +615,9 @@ The C API provides `opencc_new_custom()` for constructing an immutable converter
 in-memory custom mappings. It is the C equivalent of loading the embedded dictionary and applying pair-based custom
 dictionaries before creating an `OpenCC` instance.
 
-Include [`capi/include/opencc_fmmseg_capi.h`](capi/include/opencc_fmmseg_capi.h) and use these types:
+Include [
+`capi/include/opencc_fmmseg_capi.h`](https://github.com/laisuk/opencc-fmmseg/blob/master/capi/include/opencc_fmmseg_capi.h)
+and use these types:
 
 | C API type or function      | Purpose                                                                  |
 |-----------------------------|--------------------------------------------------------------------------|
@@ -797,7 +799,9 @@ deleters simple.
 
 ### Header-Only C++ RAII Helper
 
-[`capi/include/OpenccFmmsegHelper.hpp`](capi/include/OpenccFmmsegHelper.hpp) is the higher-level C++ option. Its custom
+[
+`capi/include/OpenccFmmsegHelper.hpp`](https://github.com/laisuk/opencc-fmmseg/blob/master/capi/include/OpenccFmmsegHelper.hpp)
+is the higher-level C++ option. Its custom
 dictionary constructor accepts owned `std::string` and `std::vector` values, translates them to the C structs, and
 automatically releases the native instance. The helper is movable but not copyable.
 
