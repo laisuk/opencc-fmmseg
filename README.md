@@ -725,7 +725,8 @@ Options:
       --detofu-file <FILE>            Load additional DeTofu fallback mappings from a UTF-8 text file. Custom mappings override built-in mappings (requires --detofu)
   -D, --custom-dict <SLOT:MODE:FILE>  Custom dictionary file, e.g. HKPhrasesRev:append:my_hk_dict.txt (slot names are ASCII case-insensitive)
       --keep-ids                      Preserve Unicode IDS expressions during conversion
-      --in-enc <in_enc>               Encoding for input [default: UTF-8]
+  -q, --quiet                        Suppress input encoding detection messages
+      --in-enc <encoding>             Input encoding (default: auto for files, UTF-8 for stdin)
       --out-enc <out_enc>             Encoding for output [default: UTF-8]
   -h, --help                          Print help
 ```

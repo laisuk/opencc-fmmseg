@@ -6,12 +6,11 @@ use clap::{
     Arg, ArgMatches, Command,
 };
 use encoding_rs::Encoding;
-use encoding_rs_io::DecodeReaderBytesBuilder;
 use office_converter::OfficeConverter;
 use opencc_fmmseg::{DetofuLevel, DetofuMap, DictionaryMaxlength, OpenCC, OpenccConfig};
-use opencc_tool_common::parse_custom_dict_spec;
+use opencc_tool_common::{parse_custom_dict_spec, read_convert_input};
 use std::fs::File;
-use std::io::{self, BufReader, BufWriter, IsTerminal, Read, Write};
+use std::io::{self, BufWriter, Write};
 use std::path::Path;
 use std::sync::OnceLock;
 use text_converter::{
@@ -60,10 +59,17 @@ fn build_cli() -> Command {
                         .action(clap::ArgAction::SetTrue),
                 )
                 .arg(
+                    Arg::new("quiet")
+                        .short('q')
+                        .long("quiet")
+                        .action(clap::ArgAction::SetTrue)
+                        .help("Suppress input encoding detection messages"),
+                )
+                .arg(
                     Arg::new("in_enc")
                         .long("in-enc")
-                        .default_value("UTF-8")
-                        .help("Encoding for input"),
+                        .value_name("encoding")
+                        .help("Input encoding (default: auto for files, UTF-8 for stdin)"),
                 )
                 .arg(
                     Arg::new("out_enc")
@@ -333,11 +339,10 @@ fn handle_convert(matches: &ArgMatches) -> Result<(), Box<dyn std::error::Error>
     let input_file = matches.get_one::<String>("input");
     let output_file = matches.get_one::<String>("output");
     let config = matches.get_one::<String>("config").unwrap();
-    let in_enc = matches.get_one::<String>("in_enc").unwrap();
+    let in_enc = matches.get_one::<String>("in_enc").map(String::as_str);
     let out_enc = matches.get_one::<String>("out_enc").unwrap();
     let punctuation = matches.get_flag("punct");
 
-    validate_encoding(in_enc)?;
     validate_encoding(out_enc)?;
     if let Some(input) = input_file {
         validate_input_file(input)?;
@@ -366,23 +371,12 @@ fn handle_convert(matches: &ArgMatches) -> Result<(), Box<dyn std::error::Error>
         },
     );
 
-    let is_console = input_file.is_none();
-    let mut input: Box<dyn Read> = match input_file {
-        Some(file_name) => Box::new(open_input_file(file_name)?),
-        None => {
-            if io::stdin().is_terminal() {
-                println!("Input text to convert, <ctrl-z/d> to submit:");
-            }
-            Box::new(BufReader::new(io::stdin().lock()))
-        }
-    };
-
-    let mut buffer = read_input(&mut *input, is_console)?;
-    if in_enc.eq_ignore_ascii_case("UTF-8") && !out_enc.eq_ignore_ascii_case("UTF-8") {
-        remove_utf8_bom(&mut buffer);
-    }
-
-    let input_str = decode_input(&buffer, in_enc)?;
+    let input_str = read_convert_input(
+        input_file.map(String::as_str),
+        in_enc,
+        matches.get_flag("quiet"),
+        "Input text to convert, <ctrl-z/d> to submit:",
+    )?;
     let output_str = text_converter.convert(&input_str);
 
     let is_console_output = output_file.is_none();
@@ -551,42 +545,6 @@ fn build_opencc(matches: &ArgMatches) -> Result<OpenCC, Box<dyn std::error::Erro
     Ok(OpenCC::from_dictionary(dictionary))
 }
 
-fn read_input(input: &mut dyn Read, is_console: bool) -> io::Result<Vec<u8>> {
-    let mut buffer = Vec::new();
-    if is_console {
-        let mut chunk = [0; 1024];
-        loop {
-            let bytes_read = input.read(&mut chunk)?;
-            if bytes_read == 0 {
-                break;
-            }
-            buffer.extend_from_slice(&chunk[..bytes_read]);
-        }
-    } else {
-        input.read_to_end(&mut buffer)?;
-    }
-    Ok(buffer)
-}
-
-fn decode_input(buffer: &[u8], enc: &str) -> io::Result<String> {
-    validate_encoding(enc)?;
-    if enc.eq_ignore_ascii_case("UTF-8") {
-        return Ok(String::from_utf8_lossy(buffer).into_owned());
-    }
-    let encoding = Encoding::for_label(enc.as_bytes()).ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("Unsupported encoding: {enc}"),
-        )
-    })?;
-    let mut reader = DecodeReaderBytesBuilder::new()
-        .encoding(Some(encoding))
-        .build(buffer);
-    let mut decoded = String::new();
-    reader.read_to_string(&mut decoded)?;
-    Ok(decoded)
-}
-
 fn encode_and_write_output(output_str: &str, enc: &str, output: &mut dyn Write) -> io::Result<()> {
     validate_encoding(enc)?;
     if enc.eq_ignore_ascii_case("UTF-8") {
@@ -601,18 +559,6 @@ fn encode_and_write_output(output_str: &str, enc: &str, output: &mut dyn Write) 
         let (encoded, _, _) = encoding.encode(output_str);
         output.write_all(&encoded)
     }
-}
-
-fn remove_utf8_bom(input: &mut Vec<u8>) {
-    if input.starts_with(&[0xEF, 0xBB, 0xBF]) {
-        input.drain(..3);
-    }
-}
-
-fn open_input_file<P: AsRef<Path>>(path: P) -> io::Result<BufReader<File>> {
-    let path = path.as_ref();
-    validate_input_file(path)?;
-    Ok(BufReader::new(File::open(path)?))
 }
 
 fn validate_encoding(enc: &str) -> io::Result<()> {
