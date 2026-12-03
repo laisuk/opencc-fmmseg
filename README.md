@@ -931,7 +931,7 @@ continues to deliver stable near-linear scaling across large text corpora.
 - See [LICENSE](./LICENSE) for details.
 - See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) for bundled `OpenCC` lexicons (_Apache License 2.0_).
 
-## 💬 Feedback / Contributions
+## *💬 Feedback / Contributions*
 
-- Issues and pull requests are welcome.
+- Issues, suggestions, and constructive feedback are welcome.
 - If you find this tool useful, please ⭐ star the repo or fork it.
