@@ -44,7 +44,7 @@ fn build_cli() -> Command {
                 .short('v')
                 .long("version")
                 .action(clap::ArgAction::Version)
-                .help("Print version information")
+                .help("Print version information"),
         )
         .subcommand_required(true)
         .arg_required_else_help(true)
@@ -74,8 +74,13 @@ fn build_cli() -> Command {
                 .arg(
                     Arg::new("out_enc")
                         .long("out-enc")
+                        .value_name("encoding")
                         .default_value("UTF-8")
-                        .help("Encoding for output"),
+                        .help(
+                            "Output encoding: UTF-8, UTF-16LE (Unicode), UTF-16BE, \
+                             GB18030, GBK, GB2312, Big5, Shift-JIS, etc. \
+                             (UTF-16 output includes BOM)",
+                        ),
                 ),
         )
         .subcommand(
@@ -147,6 +152,26 @@ mod tests {
 
         let _ = fs::remove_file(input_path);
         let _ = fs::remove_file(output_path);
+    }
+
+    #[test]
+    fn utf16_output_writes_bom_and_surrogate_pairs() {
+        for (label, expected) in [
+            ("UTF-16LE", [0xff, 0xfe, 0x41, 0x00, 0x40, 0xd8, 0x00, 0xdc]),
+            ("Unicode", [0xff, 0xfe, 0x41, 0x00, 0x40, 0xd8, 0x00, 0xdc]),
+            ("cp1200", [0xff, 0xfe, 0x41, 0x00, 0x40, 0xd8, 0x00, 0xdc]),
+            ("UTF-16BE", [0xfe, 0xff, 0x00, 0x41, 0xd8, 0x40, 0xdc, 0x00]),
+            (
+                "UnicodeFFFE",
+                [0xfe, 0xff, 0x00, 0x41, 0xd8, 0x40, 0xdc, 0x00],
+            ),
+            ("cp1201", [0xfe, 0xff, 0x00, 0x41, 0xd8, 0x40, 0xdc, 0x00]),
+        ] {
+            validate_encoding(label).unwrap();
+            let mut output = Vec::new();
+            encode_and_write_output("A𠀀", label, &mut output).unwrap();
+            assert_eq!(output, expected, "{label}");
+        }
     }
 
     #[test]
@@ -546,23 +571,76 @@ fn build_opencc(matches: &ArgMatches) -> Result<OpenCC, Box<dyn std::error::Erro
 }
 
 fn encode_and_write_output(output_str: &str, enc: &str, output: &mut dyn Write) -> io::Result<()> {
-    validate_encoding(enc)?;
-    if enc.eq_ignore_ascii_case("UTF-8") {
-        write!(output, "{}", output_str)
-    } else {
-        let encoding = Encoding::for_label(enc.as_bytes()).ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("Unsupported encoding: {enc}"),
-            )
-        })?;
-        let (encoded, _, _) = encoding.encode(output_str);
-        output.write_all(&encoded)
+    // Native UTF-16 encoding with BOM.
+    if let Some(big_endian) = resolve_utf16_endian(enc) {
+        let encoded = encode_utf16_bytes(output_str, big_endian, true);
+        return output.write_all(&encoded);
+    }
+
+    let encoding = Encoding::for_label(enc.as_bytes()).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("Unsupported output encoding: {enc}"),
+        )
+    })?;
+
+    // Zero-transcoding UTF-8 fast path, including recognized aliases.
+    if encoding == encoding_rs::UTF_8 {
+        return output.write_all(output_str.as_bytes());
+    }
+
+    let (encoded, _, had_errors) = encoding.encode(output_str);
+
+    if had_errors {
+        eprintln!(
+            "Warning: Some characters could not be represented in {enc}; \
+             HTML numeric character references were emitted."
+        );
+    }
+
+    output.write_all(&encoded)
+}
+
+fn encode_utf16_bytes(text: &str, big_endian: bool, with_bom: bool) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(text.len().saturating_add(2));
+
+    if with_bom {
+        bytes.extend_from_slice(if big_endian {
+            &[0xFE, 0xFF]
+        } else {
+            &[0xFF, 0xFE]
+        });
+    }
+
+    for unit in text.encode_utf16() {
+        let encoded = if big_endian {
+            unit.to_be_bytes()
+        } else {
+            unit.to_le_bytes()
+        };
+
+        bytes.extend_from_slice(&encoded);
+    }
+
+    bytes
+}
+
+/// Returns the byte order for a recognized UTF-16 encoding label.
+/// Some(false) = little-endian, Some(true) = big-endian.
+fn resolve_utf16_endian(enc: &str) -> Option<bool> {
+    let label = enc.trim().to_ascii_lowercase().replace(['-', '_'], "");
+
+    match label.as_str() {
+        "utf16" | "utf16le" | "unicode" | "cp1200" | "1200" => Some(false),
+        "utf16be" | "unicodefffe" | "cp1201" | "1201" => Some(true),
+        _ if Encoding::for_label(enc.as_bytes()) == Some(encoding_rs::UTF_16LE) => Some(false),
+        _ if Encoding::for_label(enc.as_bytes()) == Some(encoding_rs::UTF_16BE) => Some(true),
+        _ => None,
     }
 }
 
 fn validate_encoding(enc: &str) -> io::Result<()> {
-    if enc.eq_ignore_ascii_case("UTF-8") || Encoding::for_label(enc.as_bytes()).is_some() {
+    if resolve_utf16_endian(enc).is_some() || Encoding::for_label(enc.as_bytes()).is_some() {
         Ok(())
     } else {
         Err(io::Error::new(

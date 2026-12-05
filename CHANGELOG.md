@@ -21,6 +21,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - Updated dictionary data.
 - Added `-v` and `--version` to `opencc-rs` and `dict-generate`.
 - Updated the local Python package to align with current C API features.
+- CLI: optimized `--in-enc` and `--out-enc` for subcommand `convert`.
 
 ### Fixed
 

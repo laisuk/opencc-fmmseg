@@ -727,8 +727,16 @@ Options:
       --keep-ids                      Preserve Unicode IDS expressions during conversion
   -q, --quiet                        Suppress input encoding detection messages
       --in-enc <encoding>             Input encoding (default: auto for files, UTF-8 for stdin)
-      --out-enc <out_enc>             Encoding for output [default: UTF-8]
+      --out-enc <encoding>            Output encoding: UTF-8, UTF-16LE (Unicode), UTF-16BE, GB18030, GBK, GB2312, Big5, Shift-JIS, etc. (UTF-16 output includes BOM) [default: UTF-8]
   -h, --help                          Print help
+```
+
+`--out-enc` accepts `cp1200` and `Unicode` for UTF-16LE and `cp1201` and
+`UnicodeFFFE` for UTF-16BE. If a legacy encoding cannot represent a character,
+the CLI writes an HTML numeric character reference and warns on stderr.
+
+```bash
+opencc-rs convert -c s2t -i input.txt -o output.txt --out-enc UTF-16LE
 ```
 
 ### `opencc-rs office`
