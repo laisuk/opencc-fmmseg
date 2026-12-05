@@ -167,7 +167,7 @@ mod tests {
             ),
             ("cp1201", [0xfe, 0xff, 0x00, 0x41, 0xd8, 0x40, 0xdc, 0x00]),
         ] {
-            validate_encoding(label).unwrap();
+            validate_output_encoding(label).unwrap();
             let mut output = Vec::new();
             encode_and_write_output("A𠀀", label, &mut output).unwrap();
             assert_eq!(output, expected, "{label}");
@@ -177,7 +177,7 @@ mod tests {
     #[test]
     fn validation_rejects_invalid_encoding_and_output_paths() {
         assert_eq!(
-            validate_encoding("definitely-not-an-encoding")
+            validate_output_encoding("definitely-not-an-encoding")
                 .unwrap_err()
                 .kind(),
             io::ErrorKind::InvalidInput
@@ -368,7 +368,7 @@ fn handle_convert(matches: &ArgMatches) -> Result<(), Box<dyn std::error::Error>
     let out_enc = matches.get_one::<String>("out_enc").unwrap();
     let punctuation = matches.get_flag("punct");
 
-    validate_encoding(out_enc)?;
+    validate_output_encoding(out_enc)?;
     if let Some(input) = input_file {
         validate_input_file(input)?;
     }
@@ -639,7 +639,7 @@ fn resolve_utf16_endian(enc: &str) -> Option<bool> {
     }
 }
 
-fn validate_encoding(enc: &str) -> io::Result<()> {
+fn validate_output_encoding(enc: &str) -> io::Result<()> {
     if resolve_utf16_endian(enc).is_some() || Encoding::for_label(enc.as_bytes()).is_some() {
         Ok(())
     } else {
