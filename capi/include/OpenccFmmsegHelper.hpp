@@ -18,9 +18,8 @@
  * the calling thread's diagnostic, available through lastError(). Empty
  * string-view inputs return immediately and leave that diagnostic unchanged.
  *
- * The ordinary string-view overloads pass NUL-terminated strings to the C
- * API. An embedded NUL ends the input or config name at that byte. The
- * deprecated explicit-length overloads pass the full input byte range.
+ * Ordinary string-view conversion passes the full input byte range, including
+ * embedded NULs. Config names retain C-string interpretation.
  *
  * Synchronize settings changes, moves, and destruction with calls that use
  * the same helper.
@@ -384,7 +383,7 @@ private:
     [[nodiscard]] static bool lookupConfigId(
         const std::string_view name,
         opencc_config_t &outId
-    ) noexcept {
+    ) {
         const std::string owned(name);
         opencc_config_t parsed = 0;
         const bool ok = opencc_config_name_to_id(owned.c_str(), &parsed);
@@ -425,8 +424,15 @@ private:
     [[nodiscard]] std::string convertByCfg(const std::string_view input,
                                            const opencc_config_t cfg,
                                            const bool punctuation) const {
-        const std::string in(input);
-        return convertByCfgCstr(in.c_str(), cfg, punctuation);
+        opencc_utf8_buffer_t buffer{};
+        const std::unique_ptr<opencc_utf8_buffer_t, decltype(&opencc_utf8_buffer_free)>
+            output(&buffer, opencc_utf8_buffer_free);
+        if (!opencc_convert_cfg_utf8(opencc_, input.data(), input.size(),
+                                     cfg, punctuation, output.get())) {
+            return takeLastErrorText();
+        }
+        if (buffer.len == 0) return {};
+        return {buffer.data, buffer.len};
     }
 
     [[nodiscard]] std::string convertByCfgCstr(const char *input,
@@ -435,11 +441,15 @@ private:
         return takeNativeString(opencc_convert_cfg(opencc_, input, cfg, punctuation));
     }
 
-    // String-config bridge that preserves the exact config text, including
-    // invalid names, so the wrapper surfaces the same message as the C API.
+    // Use the legacy string-config call for invalid names so it records the
+    // same diagnostic, including UTF-8 and argument validation precedence.
     [[nodiscard]] std::string convertByName(const std::string_view input,
                                             const std::string_view configName,
                                             const bool punctuation) const {
+        opencc_config_t parsed = 0;
+        if (lookupConfigId(configName, parsed)) {
+            return convertByCfg(input, parsed, punctuation);
+        }
         const std::string in(input);
         const std::string cfg(configName);
         return takeNativeString(opencc_convert(

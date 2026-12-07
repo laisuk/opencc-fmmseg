@@ -571,6 +571,47 @@ char* opencc_convert(const void* instance, const char* input, const char* config
 char* opencc_convert_cfg(const void* instance, const char* input, opencc_config_t config, bool punctuation);
 
 /**
+ * Rust-owned, read-only UTF-8 bytes. len is the exact byte count. The result
+ * may contain embedded NULs and has no guaranteed terminator. capacity is
+ * reserved for deallocation. Keep all fields intact and do not duplicate
+ * ownership by copying the descriptor.
+ */
+typedef struct opencc_utf8_buffer {
+    const char* data;
+    size_t len;
+    size_t capacity;
+} opencc_utf8_buffer_t;
+
+/**
+ * Validates and converts the input once. input_len counts bytes and may be
+ * zero, in which case input may be NULL. Otherwise input must point to that
+ * many readable bytes in one allocation. Lengths greater than PTRDIFF_MAX
+ * are rejected. Embedded NUL bytes are accepted.
+ *
+ * Supply separate, aligned, writable output storage with no live result.
+ * It may be uninitialized or zero-initialized. Free a live result before
+ * reusing its descriptor. Keep input and instance valid and unchanged
+ * during the call. Read-only calls can share an instance.
+ *
+ * Returns true on success and clears the calling thread's last error.
+ * Returns false on failure and sets opencc_last_error() on that thread.
+ * A successful empty result or a failure with valid output storage writes
+ * {NULL, 0, 0}. NULL or misaligned output is rejected without writing.
+ */
+bool opencc_convert_cfg_utf8(
+    const void* instance, const char* input, size_t input_len,
+    opencc_config_t config, bool punctuation, opencc_utf8_buffer_t* output);
+
+/**
+ * Releases a result using the same library that created it and resets the
+ * descriptor to {NULL, 0, 0}. Accepts NULL and initialized empty descriptors,
+ * including repeated calls on the same cleared descriptor. The output bytes
+ * remain valid until this call, independently of the instance. This function
+ * leaves the calling thread's last error unchanged.
+ */
+void opencc_utf8_buffer_free(opencc_utf8_buffer_t* buffer);
+
+/**
  * @deprecated Prefer `opencc_convert()` or `opencc_convert_cfg()` for ordinary
  *     allocated-return conversion. Use `opencc_convert_cfg_mem_len()` only when
  *     an explicit input length and caller-owned output buffer are required.

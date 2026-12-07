@@ -307,6 +307,113 @@ pub unsafe extern "C" fn opencc_convert_cfg(
     })
 }
 
+/// Rust-owned read-only UTF-8 output. Keep all fields intact until freed.
+#[repr(C)]
+pub struct OpenccUtf8Buffer {
+    pub data: *const c_char,
+    pub len: usize,
+    pub capacity: usize,
+}
+
+impl OpenccUtf8Buffer {
+    const EMPTY: Self = Self {
+        data: ptr::null(),
+        len: 0,
+        capacity: 0,
+    };
+}
+
+/// Converts a borrowed UTF-8 byte range once and transfers the result allocation.
+///
+/// The input and result may contain NUL bytes. No terminator is guaranteed.
+/// A successful empty result and any failure with valid output storage write
+/// an empty descriptor. Success clears the calling thread's error. On false,
+/// retrieve the diagnostic with [`opencc_last_error`] on the same thread.
+///
+/// # Safety
+/// A non-null instance must point to a live, aligned OpenCC kept unmodified
+/// during the call. For a nonzero length up to `isize::MAX`, non-null input
+/// must point to that many readable, initialized bytes in one allocation,
+/// unmodified during the call. NULL input is allowed only for zero length.
+/// Non-null, aligned output must point to separate, exclusively writable
+/// storage that holds no live result. It can be uninitialized.
+#[no_mangle]
+pub unsafe extern "C" fn opencc_convert_cfg_utf8(
+    instance: *const OpenCC,
+    input: *const c_char,
+    input_len: usize,
+    config: u32,
+    punctuation: bool,
+    output: *mut OpenccUtf8Buffer,
+) -> bool {
+    if output.is_null()
+        || output
+            .cast::<u8>()
+            .align_offset(std::mem::align_of::<OpenccUtf8Buffer>())
+            != 0
+    {
+        set_c_api_last_error("Invalid output buffer");
+        return false;
+    }
+    unsafe { output.write(OpenccUtf8Buffer::EMPTY) };
+
+    if instance.is_null() || (input.is_null() && input_len != 0) {
+        set_c_api_last_error("Invalid argument: instance/input is NULL");
+        return false;
+    }
+    if input_len > isize::MAX as usize {
+        set_c_api_last_error("Invalid argument: input length exceeds isize::MAX");
+        return false;
+    }
+    let bytes = if input_len == 0 {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(input.cast::<u8>(), input_len) }
+    };
+    let Ok(input) = std::str::from_utf8(bytes) else {
+        set_c_api_last_error("Invalid UTF-8 input");
+        return false;
+    };
+    let Some(config_id) = OpenccConfig::from_ffi(config) else {
+        set_c_api_last_error(&format!("Invalid config: {config}"));
+        return false;
+    };
+
+    let converted = unsafe { &*instance }.convert_with_config(input, config_id, punctuation);
+    if !converted.is_empty() {
+        let mut bytes = std::mem::ManuallyDrop::new(converted.into_bytes());
+        unsafe {
+            output.write(OpenccUtf8Buffer {
+                data: bytes.as_mut_ptr().cast(),
+                len: bytes.len(),
+                capacity: bytes.capacity(),
+            });
+        }
+    }
+    clear_c_api_last_error();
+    true
+}
+
+/// Releases a result and resets the descriptor without changing the last error.
+///
+/// # Safety
+/// The pointer must be NULL or point to an aligned, exclusively accessed,
+/// initialized descriptor that is empty or holds the original unmodified
+/// result from this library. Do not free a copy of an owning descriptor.
+#[no_mangle]
+pub unsafe extern "C" fn opencc_utf8_buffer_free(buffer: *mut OpenccUtf8Buffer) {
+    if let Some(buffer) = unsafe { buffer.as_mut() } {
+        let OpenccUtf8Buffer {
+            data,
+            len,
+            capacity,
+        } = std::mem::replace(buffer, OpenccUtf8Buffer::EMPTY);
+        if !data.is_null() {
+            drop(unsafe { Vec::from_raw_parts(data.cast_mut().cast::<u8>(), len, capacity) });
+        }
+    }
+}
+
 /// C API function `opencc_convert_cfg_mem`.
 ///
 /// Available since **v0.8.4**.
@@ -1815,6 +1922,117 @@ mod tests {
     }
 
     #[test]
+    fn utf8_buffer_matches_rust_configs_and_is_reusable() {
+        let converter = OpenCC::new();
+        let input = "“汉字”\0𠀀🦀滑鼠";
+        std::thread::scope(|scope| {
+            for punctuation in [false, true] {
+                let converter = &converter;
+                scope.spawn(move || {
+                    let mut output = std::mem::MaybeUninit::<OpenccUtf8Buffer>::uninit();
+                    for config in OpenccConfig::ALL {
+                        let expected = converter.convert_with_config(input, config, punctuation);
+                        unsafe {
+                            assert!(opencc_convert_cfg_utf8(
+                                converter,
+                                input.as_ptr().cast(),
+                                input.len(),
+                                config.to_ffi(),
+                                punctuation,
+                                output.as_mut_ptr(),
+                            ));
+                            let result = output.assume_init_mut();
+                            assert_eq!(
+                                std::slice::from_raw_parts(result.data.cast::<u8>(), result.len),
+                                expected.as_bytes(),
+                            );
+                            opencc_utf8_buffer_free(result);
+                            assert!(result.data.is_null());
+                            assert_eq!((result.len, result.capacity), (0, 0));
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn utf8_buffer_validates_arguments_and_maintains_thread_local_error() {
+        let cc = OpenCC::new();
+        let cfg = OpenccConfig::S2t.to_ffi();
+        let invalid = [0xff_u8];
+        let input = invalid.as_ptr().cast();
+        let mut output = OpenccUtf8Buffer::EMPTY;
+        unsafe {
+            for (instance, data, len, id, message) in [
+                (
+                    ptr::null(),
+                    input,
+                    0,
+                    cfg,
+                    "Invalid argument: instance/input is NULL",
+                ),
+                (
+                    &cc,
+                    ptr::null(),
+                    1,
+                    cfg,
+                    "Invalid argument: instance/input is NULL",
+                ),
+                (
+                    &cc,
+                    input,
+                    usize::MAX,
+                    cfg,
+                    "Invalid argument: input length exceeds isize::MAX",
+                ),
+                (&cc, input, 1, cfg, "Invalid UTF-8 input"),
+                (&cc, input, 0, 999, "Invalid config: 999"),
+            ] {
+                assert!(!opencc_convert_cfg_utf8(
+                    instance,
+                    data,
+                    len,
+                    id,
+                    false,
+                    &mut output
+                ));
+                assert!(output.data.is_null());
+                assert_eq!((output.len, output.capacity), (0, 0));
+                opencc_utf8_buffer_free(&mut output);
+                assert_eq!(read_and_free(opencc_last_error()), message);
+            }
+            assert!(!opencc_convert_cfg_utf8(
+                &cc,
+                input,
+                0,
+                cfg,
+                false,
+                ptr::null_mut()
+            ));
+            assert_eq!(read_and_free(opencc_last_error()), "Invalid output buffer");
+            std::thread::spawn(|| assert_eq!(read_and_free(opencc_last_error()), "No error"))
+                .join()
+                .unwrap();
+            assert_eq!(read_and_free(opencc_last_error()), "Invalid output buffer");
+            assert!(opencc_convert_cfg_utf8(
+                &cc,
+                ptr::null(),
+                0,
+                cfg,
+                false,
+                &mut output
+            ));
+            assert!(output.data.is_null());
+            assert_eq!((output.len, output.capacity), (0, 0));
+            assert_eq!(read_and_free(opencc_last_error()), "No error");
+            opencc_utf8_buffer_free(&mut output);
+            opencc_utf8_buffer_free(&mut output);
+            opencc_utf8_buffer_free(ptr::null_mut());
+        }
+    }
+
+    #[test]
     fn test_opencc_convert_cfg_mem_len_size_query_and_write() {
         let opencc = OpenCC::new();
         let input = "意大利罗浮宫里收藏的“蒙娜丽莎的微笑”画像是旷世之作。";
@@ -2189,8 +2407,24 @@ mod tests {
 
         assert_eq!(actual, "柏蘭蒂爾是一家公司");
 
-        unsafe { opencc_string_free(output) };
-        unsafe { opencc_delete(instance) };
+        unsafe {
+            opencc_string_free(output);
+            let mut utf8 = OpenccUtf8Buffer::EMPTY;
+            assert!(opencc_convert_cfg_utf8(
+                instance,
+                input.as_ptr(),
+                input.as_bytes().len(),
+                OpenccConfig::S2t.to_ffi(),
+                false,
+                &mut utf8,
+            ));
+            opencc_delete(instance);
+            assert_eq!(
+                std::slice::from_raw_parts(utf8.data.cast::<u8>(), utf8.len),
+                actual.as_bytes(),
+            );
+            opencc_utf8_buffer_free(&mut utf8);
+        }
     }
 
     #[test]

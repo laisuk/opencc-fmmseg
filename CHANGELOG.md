@@ -6,11 +6,26 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
-## \[0.13.3] - Unreleased
+## [0.13.3] - Unreleased
+
+### Added
+
+- Added a single-pass, length-aware UTF-8 C API:
+    - `opencc_utf8_buffer_t`
+    - `opencc_convert_cfg_utf8()`
+    - `opencc_utf8_buffer_free()`
+- Added support for embedded NUL characters and empty results in the new UTF-8 buffer API.
+- Added native C11 and C++17 regression tests for buffer ownership, error handling, and concurrent conversions.
 
 ### Changed
 
 - Updated dictionary data.
+- Optimized C API conversion by transferring Rust-owned UTF-8 output directly, avoiding redundant NUL scans and output
+  copying.
+- Optimized `OpenccFmmsegHelper` to borrow `std::string_view` input without intermediate string allocation.
+- Reduced parallel C API conversion latency by approximately 8.2% compared with the existing allocated-string API in
+  Release benchmarks.
+- Preserved ABI 1 compatibility, legacy API behavior, shared-handle concurrency, and Rust 1.75 compatibility.
 
 ---
 

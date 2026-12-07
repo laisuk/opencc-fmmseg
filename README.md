@@ -539,7 +539,8 @@ around the C API.
 - Automatically releases it via `opencc_delete()` in `~OpenccFmmsegHelper()`
 - Move-only (non-copyable), exception-safe, leak-free
 - No manual handle management required
-- Conversion outputs are freed via `opencc_string_free()` (handled internally)
+- The ordinary string-view overloads borrow the input by byte length and preserve
+  embedded NULs. The helper releases native outputs after constructing the result.
 
 ```cpp
 #include "OpenccFmmsegHelper.hpp"
@@ -654,7 +655,13 @@ Last Error: No error
       prepared to retry if the buffer is insufficient.
     - This API does **not** replace the `char*`-returning APIs.
 
-- All input and output strings use **null-terminated UTF-8** encoding.
+- `opencc_convert_cfg_utf8(...)` is an optional single-pass API for
+  length-delimited UTF-8. It returns a success flag and an owned
+  `opencc_utf8_buffer_t` whose `data` and `len` describe the exact output bytes,
+  including embedded NULs. Initialize the descriptor with `{0}`, use its
+  byte length when consuming the result, and call `opencc_utf8_buffer_free(&result)`
+  before reusing it. Successful empty results have zero length and NULL data.
+  On failure, retrieve `opencc_last_error()` on the calling thread.
 
 - `punctuation` accepts standard C Boolean values (`true` / `false`)
   via `<stdbool.h>`.
