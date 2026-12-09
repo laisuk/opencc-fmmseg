@@ -2524,7 +2524,10 @@ impl Default for OpenCC {
     }
 }
 
-// Removable diagnosis-only harness; absent from production builds.
-#[cfg(test)]
-#[path = "../benches/seal_diagnostic.rs"]
-mod seal_diagnostic;
+// Optional local diagnostic harness.
+// Disabled for release because benches/seal_diagnostic.rs
+// is not included in the published crate.
+//
+// #[cfg(test)]
+// #[path = "../benches/seal_diagnostic.rs"]
+// mod seal_diagnostic;
