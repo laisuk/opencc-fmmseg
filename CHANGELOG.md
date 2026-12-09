@@ -6,7 +6,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [0.13.3] - Unreleased
+## [0.13.3] - 2026-12-09
 
 ### Added
 
@@ -25,7 +25,22 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - Optimized `OpenccFmmsegHelper` to borrow `std::string_view` input without intermediate string allocation.
 - Reduced parallel C API conversion latency by approximately 8.2% compared with the existing allocated-string API in
   Release benchmarks.
-- Preserved ABI 1 compatibility, legacy API behavior, shared-handle concurrency, and Rust 1.75 compatibility.
+- Relaxed the Rayon dependency requirement from `=1.10` to `1.10` to avoid downstream dependency conflicts and allow
+  compatible Rayon updates.
+- Removed the direct `rayon-core` dependency.
+
+### Documentation
+
+- Added `MSRV-1.75.0-GUIDE.md` with dependency pinning guidance for Rust 1.75.0 users.
+- Refined public Rust API documentation and updated Cargo feature examples for v0.13.3.
+- Clarified allocation-free, ASCII case-insensitive configuration validation.
+
+### Compatibility
+
+- Preserved C API ABI 1 compatibility, legacy API behavior, and shared-handle concurrency.
+- Retained Rust 2021 edition and the tested Rust 1.75.0 development baseline.
+- Preserved MSRV-compatible dependency versions in `Cargo.lock` and verified compatibility through locked CI tests.
+- Modern Rust users can resolve newer compatible Rayon versions without additional dependency pins.
 
 ---
 
