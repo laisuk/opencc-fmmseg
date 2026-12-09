@@ -26,6 +26,7 @@ include = [
     "/CHANGELOG.md",
     "/CUSTOM_DICT_USER_GUIDE.md",
     "/DETOFU_USER_GUIDE.md",
+    "/MSRV-1.75.0-GUIDE.md",
     "/THIRD_PARTY_NOTICES.md",
     # Source
     "src/**/*.rs",
