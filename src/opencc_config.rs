@@ -403,8 +403,8 @@ impl OpenccConfig {
     /// - UI / config file validation
     /// - Preflight checks before calling conversion APIs
     ///
-    /// The check is case-insensitive and does **not** allocate on success paths
-    /// beyond the internal normalization already used by `TryFrom<&str>`.
+    /// The check is ASCII case-insensitive and performs no allocation.
+    /// Leading or trailing whitespace is not accepted.
     ///
     /// # Examples
     ///
