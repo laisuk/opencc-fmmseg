@@ -96,7 +96,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! opencc-fmmseg = { version = "0.13.2", features = ["dictionary-build"] }
+//! opencc-fmmseg = { version = "0.13.3", features = ["dictionary-build"] }
 //! ```
 //!
 //! # Custom Dictionaries
