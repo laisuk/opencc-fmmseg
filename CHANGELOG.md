@@ -6,6 +6,15 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.13.4] - Unreleased
+
+### Changed
+
+- Update dictionary date.
+- Update cyrated Unicode Compatibility napping table.
+
+---
+
 ## [0.13.3] - 2026-12-09
 
 ### Added
