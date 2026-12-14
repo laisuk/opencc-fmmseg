@@ -435,6 +435,7 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
         self.seal_variants_rev.populate_starter_indexes();
         self.st_punctuations.populate_starter_indexes();
         self.ts_punctuations.populate_starter_indexes();
+        self.clear_unions();
     }
 
     /// Finalizes internal metadata after deserialization or bulk loading.
@@ -1391,6 +1392,7 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
             Self::apply_custom_pairs_to_slot(slot, &spec.pairs, spec.mode);
         }
 
+        self.clear_unions();
         Ok(self)
     }
 
@@ -1427,6 +1429,7 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
             Self::apply_custom_pairs_to_slot(slot, &pairs, spec.mode);
         }
 
+        self.clear_unions();
         Ok(self)
     }
 }

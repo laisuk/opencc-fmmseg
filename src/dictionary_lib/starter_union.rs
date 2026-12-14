@@ -1,6 +1,39 @@
 use crate::dictionary_lib::DictMaxLen;
 use crate::rustc_hash::FxHashMap;
 
+/// Lossy membership filter. Bucket or bit collisions only admit extra probes.
+#[derive(Debug)]
+pub(crate) struct SecondScalarGate(Box<[u64]>);
+
+impl SecondScalarGate {
+    const BUCKETS: usize = 1 << 14;
+
+    pub(crate) fn build(dict: &DictMaxLen) -> Self {
+        let mut masks = vec![0; Self::BUCKETS].into_boxed_slice();
+        for key in dict.map.keys() {
+            if let [first, second, ..] = key.as_ref() {
+                masks[Self::bucket(*first)] |= Self::bit(*second);
+            }
+        }
+        Self(masks)
+    }
+
+    #[inline]
+    fn bucket(first: char) -> usize {
+        ((first as u32).wrapping_mul(0x9e37_79b9) >> 18) as usize
+    }
+
+    #[inline]
+    fn bit(second: char) -> u64 {
+        1 << ((second as u32).wrapping_mul(0x9e37_79b9) >> 26)
+    }
+
+    #[inline]
+    pub(crate) fn allows(&self, first: char, second: char) -> bool {
+        self.0[Self::bucket(first)] & Self::bit(second) != 0
+    }
+}
+
 /// Union view of starter–length metadata across multiple [`DictMaxLen`] tables.
 ///
 /// A `StarterUnion` merges the **per-starter length bitmasks** and
@@ -95,6 +128,7 @@ pub(crate) struct StarterUnion {
     /// Mirrors [`Self::astral_mask`], but stores the maximum key length instead of
     /// the full bitmask.
     pub(crate) astral_cap: FxHashMap<char, u8>,
+    pub(crate) second_scalar: Option<std::sync::Arc<SecondScalarGate>>,
 }
 
 impl StarterUnion {
@@ -234,6 +268,7 @@ impl StarterUnion {
             bmp_cap,
             astral_mask,
             astral_cap,
+            second_scalar: None,
         }
     }
 }

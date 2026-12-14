@@ -513,6 +513,39 @@ impl OpenCC {
         union: &StarterUnion,
         result: &mut String,
     ) {
+        // The filter describes this converter's STPhrases slot. If a round
+        // ever supplies a different first dictionary, keep the ungated path.
+        if union.second_scalar.is_some()
+            && dictionaries
+                .first()
+                .is_some_and(|dict| std::ptr::eq(*dict, &self.dictionary.st_phrases))
+        {
+            self.convert_by_union_filtered::<true>(
+                text_chars,
+                dictionaries,
+                max_word_length,
+                union,
+                result,
+            );
+        } else {
+            self.convert_by_union_filtered::<false>(
+                text_chars,
+                dictionaries,
+                max_word_length,
+                union,
+                result,
+            );
+        }
+    }
+
+    fn convert_by_union_filtered<const FILTER: bool>(
+        &self,
+        text_chars: &[char],
+        dictionaries: &[&DictMaxLen],
+        max_word_length: usize,
+        union: &StarterUnion,
+        result: &mut String,
+    ) {
         if text_chars.is_empty() {
             return;
         }
@@ -565,6 +598,7 @@ impl OpenCC {
 
             let cap_here = global_cap.min(cap_u8 as usize);
             let mut matched = false;
+            let mut prefix_allowed = None;
 
             for_each_len_dec(mask, cap_here, |length| {
                 let cap_bit = if length >= 64 { 63 } else { length - 1 };
@@ -573,7 +607,7 @@ impl OpenCC {
                 let mut data_ptr: *const char = std::ptr::null();
                 let mut data_len: usize = 0;
 
-                for &dict in dictionaries {
+                for (_index, &dict) in dictionaries.iter().enumerate() {
                     if !dict.has_key_len(length) {
                         continue;
                     }
@@ -581,6 +615,21 @@ impl OpenCC {
                     // Per-dictionary starter gate.
                     if is_multi_dicts && !dict.starter_allows_dict(c0, length, cap_bit) {
                         continue;
+                    }
+
+                    // Dispatch verified STPhrases is first. A pair verdict
+                    // applies to every eligible length at this position.
+                    if FILTER && _index == 0 && length > 1 {
+                        let allowed = *prefix_allowed.get_or_insert_with(|| {
+                            union
+                                .second_scalar
+                                .as_ref()
+                                .unwrap()
+                                .allows(c0, text_chars[start_pos + 1])
+                        });
+                        if !allowed {
+                            continue;
+                        }
                     }
 
                     // Build the slice once per length.
@@ -2522,6 +2571,21 @@ impl Default for OpenCC {
     fn default() -> Self {
         Self::new()
     }
+}
+
+#[test]
+fn second_scalar_gate_does_not_filter_a_different_first_dictionary() {
+    let mut dictionary = DictionaryMaxlength::default();
+    dictionary.st_phrases = DictMaxLen::build_from_pairs([("甲乙".into(), "甲".into())]);
+    dictionary.st_characters = DictMaxLen::build_from_pairs([("甲丙".into(), "丁".into())]);
+    let converter = OpenCC::from_dictionary(dictionary.finish());
+    let dictionary = &converter.dictionary;
+    let union = dictionary.union_for(UnionKey::S2T { punct: false });
+    assert!(!union.second_scalar.as_ref().unwrap().allows('甲', '丙'));
+    let reversed = [&dictionary.st_characters, &dictionary.st_phrases];
+    let mut output = String::new();
+    converter.convert_by_union_into(&['甲', '丙'], &reversed, 2, &union, &mut output);
+    assert_eq!(output, "丁");
 }
 
 // Optional local diagnostic harness.

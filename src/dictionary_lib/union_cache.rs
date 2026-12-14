@@ -7,7 +7,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use super::DictionaryMaxlength;
+use super::{starter_union::SecondScalarGate, DictionaryMaxlength};
 use crate::dictionary_lib::StarterUnion;
 
 /// Cache slots for all [`StarterUnion`] variants used by the public conversion APIs.
@@ -23,6 +23,7 @@ pub(super) struct Unions {
     // S2T / T2S (+ punct)
     /// Simplified → Traditional core union (phrases + characters).
     s2t: OnceLock<Arc<StarterUnion>>,
+    st_second_scalar: OnceLock<Arc<SecondScalarGate>>,
 
     /// Simplified → Traditional union including punctuation mappings.
     s2t_punct: OnceLock<Arc<StarterUnion>>,
@@ -348,13 +349,20 @@ impl DictionaryMaxlength {
                     &self.unions.s2t
                 };
                 slot.get_or_init(|| {
-                    if punct {
+                    let mut union = if punct {
                         let dicts = [&self.st_phrases, &self.st_characters, &self.st_punctuations];
-                        Arc::new(StarterUnion::build(&dicts))
+                        StarterUnion::build(&dicts)
                     } else {
                         let dicts = [&self.st_phrases, &self.st_characters];
-                        Arc::new(StarterUnion::build(&dicts))
-                    }
+                        StarterUnion::build(&dicts)
+                    };
+                    union.second_scalar = Some(
+                        self.unions
+                            .st_second_scalar
+                            .get_or_init(|| Arc::new(SecondScalarGate::build(&self.st_phrases)))
+                            .clone(),
+                    );
+                    Arc::new(union)
                 })
                 .clone()
             }
@@ -502,30 +510,8 @@ impl DictionaryMaxlength {
         }
     }
 
-    /// Clears all cached [`StarterUnion`] instances.
-    ///
-    /// This resets the internal [`Unions`] cache back to its default (empty)
-    /// state. All previously built starter tables are dropped, and future calls
-    /// to [`union_for`](Self::union_for) will lazily rebuild the required
-    /// `StarterUnion` instances on demand.
-    ///
-    /// This is primarily intended for testing or for rare cases where the
-    /// dictionary contents have been reloaded and the cached starter metadata
-    /// must be regenerated.
-    ///
-    /// # Notes
-    ///
-    /// - This does **not** modify any dictionaries themselves.  
-    /// - Clearing is inexpensive; rebuilding unions will incur cost only on the
-    ///   next lookup.  
-    /// - Marked `dead_code` because normal application code never needs to call
-    ///   it directly.
-    ///
-    /// # Examples
-    ///
-    /// Not provided, as this API is internal.
+    /// Invalidates the starter unions and STPhrases prefix filter after dictionary changes.
     #[inline]
-    #[allow(dead_code)]
     pub(crate) fn clear_unions(&mut self) {
         self.unions = Unions::default();
     }
@@ -567,6 +553,45 @@ fn union_keys_distinct() {
     let a = d.union_for(UnionKey::S2T { punct: false });
     let b = d.union_for(UnionKey::S2T { punct: true });
     assert!(!std::ptr::eq(Arc::as_ptr(&a), Arc::as_ptr(&b)));
+}
+
+#[test]
+fn st_phrase_filter_is_shared_and_rebuilt_after_dictionary_changes() {
+    use crate::{CustomDictMode, CustomDictSpec, DictMaxLen, DictSlot};
+
+    let mut dict = DictionaryMaxlength::default();
+    dict.st_phrases = DictMaxLen::build_from_pairs([("甲乙".into(), "初".into())]);
+    dict.populate_all();
+    let plain = UnionKey::S2T { punct: false };
+    let punct = UnionKey::S2T { punct: true };
+    let original = dict.union_for(plain);
+    assert!(Arc::ptr_eq(
+        original.second_scalar.as_ref().unwrap(),
+        dict.union_for(punct).second_scalar.as_ref().unwrap(),
+    ));
+
+    let mut dict = dict
+        .with_custom_dicts(&[CustomDictSpec {
+            slot: DictSlot::STPhrases,
+            mode: CustomDictMode::Append,
+            pairs: vec![("甲丙".into(), "增".into())],
+        }])
+        .unwrap();
+    let appended = dict.union_for(punct);
+    assert!(appended.second_scalar.as_ref().unwrap().allows('甲', '丙'));
+    assert!(!Arc::ptr_eq(
+        original.second_scalar.as_ref().unwrap(),
+        appended.second_scalar.as_ref().unwrap(),
+    ));
+
+    dict.st_phrases = DictMaxLen::build_from_pairs([("甲丁".into(), "新".into())]);
+    dict.populate_all();
+    let replaced = dict.union_for(plain);
+    assert!(replaced.second_scalar.as_ref().unwrap().allows('甲', '丁'));
+    assert!(!Arc::ptr_eq(
+        appended.second_scalar.as_ref().unwrap(),
+        replaced.second_scalar.as_ref().unwrap(),
+    ));
 }
 
 #[test]
