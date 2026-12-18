@@ -235,6 +235,37 @@ impl DictSlot {
         Self::SealVariantsRev,
     ];
 
+    /// Whether custom entries in this slot must map one Unicode scalar to one.
+    pub(crate) const fn is_character_only(self) -> bool {
+        match self {
+            Self::STCharacters
+            | Self::TSCharacters
+            | Self::TWVariants
+            | Self::TWVariantsRev
+            | Self::HKVariants
+            | Self::HKVariantsRev
+            | Self::JPSCharacters
+            | Self::JPSCharactersRev
+            | Self::SealCharacters
+            | Self::SealCharactersRev
+            | Self::SealVariants
+            | Self::SealVariantsRev
+            | Self::STPunctuations
+            | Self::TSPunctuations => true,
+            Self::STPhrases
+            | Self::TSPhrases
+            | Self::TWPhrases
+            | Self::TWPhrasesRev
+            | Self::HKPhrases
+            | Self::HKPhrasesRev
+            | Self::TWVariantsPhrases
+            | Self::TWVariantsRevPhrases
+            | Self::HKVariantsPhrases
+            | Self::HKVariantsRevPhrases
+            | Self::JPSPhrases => false,
+        }
+    }
+
     /// Returns the canonical public name of this dictionary slot.
     ///
     /// Canonical names identify logical slots and can be parsed by
@@ -377,6 +408,8 @@ pub enum CustomDictMode {
 ///
 /// Custom pairs are merged into the selected [`DictSlot`] before
 /// internal starter indexes and maximum phrase lengths are rebuilt.
+/// Character, character-variant and punctuation slots require exactly one
+/// Unicode scalar in each key and replacement. Phrase slots support multi-scalar entries.
 ///
 /// # Example
 ///
@@ -429,7 +462,9 @@ pub struct CustomDictSpec {
 ///
 /// # Notes
 ///
-/// Multiple files are loaded in order.
+/// Multiple files are loaded in order. Only the first whitespace-separated
+/// replacement candidate is used. Character, character-variant and punctuation
+/// slots require single-scalar keys and selected replacements.
 ///
 /// # Example
 ///

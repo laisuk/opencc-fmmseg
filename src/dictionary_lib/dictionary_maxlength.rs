@@ -674,7 +674,8 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
     ///
     /// # Errors
     ///
-    /// - [`DictionaryError::IoError`] if a dictionary file cannot be read.
+    /// - [`DictionaryError::IoError`] if a dictionary file cannot be read or a
+    ///   custom character-only pair violates the single-scalar contract.
     /// - [`DictionaryError::LoadFileError`] if a data line is malformed.
     ///
     /// # See Also
@@ -751,7 +752,8 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
     /// # Errors
     ///
     /// - [`DictionaryError::IoError`] if a file cannot be read.
-    /// - [`DictionaryError::LoadFileError`] if a line is malformed.
+    /// - [`DictionaryError::LoadFileError`] if a line is malformed or a custom
+    ///   character-only key or selected replacement is not a single scalar.
     ///
     /// # See Also
     ///
@@ -771,7 +773,7 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
                 let mut pairs = Vec::new();
 
                 for file in &spec.files {
-                    pairs.extend(Self::load_pairs_from_path(file)?);
+                    pairs.extend(Self::load_pairs_from_path(file, Some(spec.slot))?);
                 }
 
                 Ok(CustomDictSpec {
@@ -884,6 +886,10 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
             )));
         }
 
+        for spec in specs {
+            validate_custom_pairs(spec.slot, &spec.pairs)?;
+        }
+
         fn load_slot(
             base_dir: &Path,
             filename: &str,
@@ -903,7 +909,7 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
         ) -> Result<DictMaxLen, DictionaryError> {
             let path = base_dir.join(filename);
             let pairs = if path.exists() {
-                DictionaryMaxlength::load_pairs_from_path(path)?
+                DictionaryMaxlength::load_pairs_from_path(path, None)?
             } else {
                 Vec::new()
             };
@@ -1050,7 +1056,7 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
         filename: &str,
     ) -> Result<Vec<(String, String)>, DictionaryError> {
         let path = base_dir.as_ref().join(filename);
-        Self::load_pairs_from_path(path)
+        Self::load_pairs_from_path(path, None)
     }
 
     /// Loads raw `(source, target)` dictionary pairs from an OpenCC-style
@@ -1079,6 +1085,8 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
     /// - UTF-8 BOM (`\u{FEFF}`) is stripped if present on the first physical line.
     /// - The first whitespace-separated token after the TAB is used as the value.
     /// - Additional tokens after the first value are ignored.
+    /// - For a custom character-only slot, the key and selected value must each
+    ///   contain exactly one Unicode scalar.
     ///
     /// # Errors
     ///
@@ -1093,6 +1101,7 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
     /// or build [`DictMaxLen`] structures.
     fn load_pairs_from_path<P: AsRef<Path>>(
         path: P,
+        custom_slot: Option<DictSlot>,
     ) -> Result<Vec<(String, String)>, DictionaryError> {
         let path = path.as_ref();
         let path_str = path.display().to_string();
@@ -1126,6 +1135,15 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
             };
 
             let first_value = v.split_whitespace().next().unwrap_or("");
+            if let Some(slot) = custom_slot {
+                validate_custom_pair(slot, k, first_value).map_err(|message| {
+                    DictionaryError::LoadFileError {
+                        path: path_str.clone(),
+                        lineno: lineno + 1,
+                        message,
+                    }
+                })?;
+            }
             pairs.push((k.to_owned(), first_value.to_owned()));
         }
 
@@ -1381,6 +1399,8 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
     /// Specs are applied in slice order. [`CustomDictMode::Append`] keeps
     /// existing entries and replaces matching keys. [`CustomDictMode::Override`]
     /// clears the slot first. For duplicate keys, the last value wins.
+    /// Pairs violating the single-scalar contract in character-only slots return
+    /// [`DictionaryError::IoError`] with [`io::ErrorKind::InvalidData`].
     ///
     /// The affected slot metadata and starter indexes are rebuilt during
     /// customization. The returned dictionary is ready for
@@ -1388,6 +1408,7 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
     /// conversion hot paths remain immutable after construction.
     pub fn with_custom_dicts(mut self, specs: &[CustomDictSpec]) -> Result<Self, DictionaryError> {
         for spec in specs {
+            validate_custom_pairs(spec.slot, &spec.pairs)?;
             let slot = self.slot_mut(spec.slot);
             Self::apply_custom_pairs_to_slot(slot, &spec.pairs, spec.mode);
         }
@@ -1405,7 +1426,9 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
     /// Specs and their files are processed in order. Each spec merges all of
     /// its files into the selected [`DictSlot`], with the last value winning
     /// for duplicate keys. [`CustomDictMode::Override`] clears the slot once
-    /// per spec.
+    /// per spec. Character-only slots require single-scalar keys and selected
+    /// replacements. Invalid entries return [`DictionaryError::LoadFileError`]
+    /// with the file path and line number.
     ///
     /// The affected slot metadata and starter indexes are rebuilt during
     /// customization. The returned dictionary is ready for
@@ -1422,7 +1445,7 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
             let mut pairs = Vec::new();
 
             for file in &spec.files {
-                pairs.extend(Self::load_pairs_from_path(file)?);
+                pairs.extend(Self::load_pairs_from_path(file, Some(spec.slot))?);
             }
 
             let slot = self.slot_mut(spec.slot);
@@ -1435,6 +1458,42 @@ Generate it via dict-generate or use deserialize_from_cbor(path).",
 }
 
 // Custom dictionary helpers
+
+/// Validates the effective pair, after any file replacement candidate selection.
+fn validate_custom_pair(slot: DictSlot, key: &str, value: &str) -> Result<(), String> {
+    if slot.is_character_only() {
+        if key.chars().count() != 1 {
+            return Err(format!(
+                "{} requires exactly one Unicode scalar in each key (got {:?})",
+                slot.canonical_name(),
+                key
+            ));
+        }
+        if value.chars().count() != 1 {
+            return Err(format!(
+                "{} requires exactly one Unicode scalar in each replacement (got {:?} for key {:?})",
+                slot.canonical_name(),
+                value,
+                key
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Validates in-memory custom pairs without changing their merge or value semantics.
+fn validate_custom_pairs(
+    slot: DictSlot,
+    pairs: &[(String, String)],
+) -> Result<(), DictionaryError> {
+    if slot.is_character_only() {
+        for (key, value) in pairs {
+            validate_custom_pair(slot, key, value)
+                .map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?;
+        }
+    }
+    Ok(())
+}
 
 /// Returns custom dictionary specs targeting the given slot.
 fn specs_for_slot(
@@ -1528,8 +1587,9 @@ impl Default for DictionaryMaxlength {
 /// # Variants
 ///
 /// - [`DictionaryError::IoError`]
-///   - Wraps a low-level [`io::Error`] that occurred during file access,
-///     reading, or writing.
+///   - Wraps a low-level [`io::Error`] from file access, reading, or writing,
+///     or an [`io::ErrorKind::InvalidData`] error for an invalid in-memory
+///     custom dictionary pair.
 ///
 /// - [`DictionaryError::CborParseError`]
 ///   - Wraps a [`serde_cbor::Error`] that occurred while serializing or
@@ -1537,7 +1597,7 @@ impl Default for DictionaryMaxlength {
 ///
 /// - [`DictionaryError::LoadFileError`]
 ///   - Reports a logical or format error while parsing a plaintext dictionary
-///     file line-by-line (for example, a missing TAB separator). Carries the
+///     file line-by-line (such as a missing TAB separator or invalid custom pair). Carries the
 ///     file path, the 1-based line number, and a short human-readable message.
 ///
 /// # Usage
@@ -1552,7 +1612,7 @@ impl Default for DictionaryMaxlength {
 /// allowing you to use the `?` operator directly on I/O and CBOR operations.
 #[derive(Debug)]
 pub enum DictionaryError {
-    /// Low-level I/O error (missing file, no permission, etc.).
+    /// Low-level I/O error or invalid in-memory custom dictionary data.
     IoError(io::Error),
 
     /// CBOR serialization or deserialization failure.

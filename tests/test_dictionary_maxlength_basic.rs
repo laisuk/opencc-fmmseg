@@ -1,6 +1,6 @@
 use opencc_fmmseg::{
-    CustomDictFileSpec, CustomDictMode, CustomDictSpec, DictMaxLen, DictSlot, DictionaryMaxlength,
-    OpenCC,
+    CustomDictFileSpec, CustomDictMode, CustomDictSpec, DictMaxLen, DictSlot, DictionaryError,
+    DictionaryMaxlength, OpenCC,
 };
 use serde_cbor::from_slice;
 use std::error::Error;
@@ -554,4 +554,206 @@ fn test_with_custom_dict_files_multiple_files_later_wins() {
 
     let _ = fs::remove_file(file1);
     let _ = fs::remove_file(file2);
+}
+
+fn character_slots(dict: &DictionaryMaxlength) -> [(DictSlot, &DictMaxLen); 14] {
+    [
+        (DictSlot::STCharacters, &dict.st_characters),
+        (DictSlot::TSCharacters, &dict.ts_characters),
+        (DictSlot::TWVariants, &dict.tw_variants),
+        (DictSlot::TWVariantsRev, &dict.tw_variants_rev),
+        (DictSlot::HKVariants, &dict.hk_variants),
+        (DictSlot::HKVariantsRev, &dict.hk_variants_rev),
+        (DictSlot::JPSCharacters, &dict.jps_characters),
+        (DictSlot::JPSCharactersRev, &dict.jps_characters_rev),
+        (DictSlot::SealCharacters, &dict.seal_characters),
+        (DictSlot::SealCharactersRev, &dict.seal_characters_rev),
+        (DictSlot::SealVariants, &dict.seal_variants),
+        (DictSlot::SealVariantsRev, &dict.seal_variants_rev),
+        (DictSlot::STPunctuations, &dict.st_punctuations),
+        (DictSlot::TSPunctuations, &dict.ts_punctuations),
+    ]
+}
+
+#[test]
+fn custom_character_slots_reject_non_scalar_pairs() {
+    for (slot, _) in character_slots(&DictionaryMaxlength::default()) {
+        for (key, value, field) in [
+            ("", "漢", "key"),
+            ("汉字", "漢", "key"),
+            ("𠀀", "", "replacement"),
+            ("𠀀", "漢字", "replacement"),
+            ("𠀀", "e\u{0301}", "replacement"),
+        ] {
+            let spec = CustomDictSpec {
+                slot,
+                pairs: vec![(key.into(), value.into())],
+                mode: CustomDictMode::Append,
+            };
+            for result in [
+                DictionaryMaxlength::from_dicts_custom(std::slice::from_ref(&spec)),
+                DictionaryMaxlength::default().with_custom_dicts(&[spec]),
+            ] {
+                let DictionaryError::IoError(err) = result.unwrap_err() else {
+                    panic!("expected invalid-data error for {}", slot.canonical_name());
+                };
+                assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+                let message = err.to_string();
+                assert!(message.contains(slot.canonical_name()), "{message}");
+                assert!(message.contains(field), "{message}");
+            }
+        }
+    }
+}
+
+#[test]
+fn custom_character_slots_accept_scalar_pairs_and_preserve_merges() {
+    let embedded = DictionaryMaxlength::from_zstd().unwrap();
+    let plaintext = DictionaryMaxlength::from_dicts().unwrap();
+    for dict in [&embedded, &plaintext] {
+        for (slot, entries) in character_slots(dict) {
+            assert!(!entries.is_empty(), "{}", slot.canonical_name());
+            assert!(
+                entries
+                    .iter()
+                    .all(|(key, value)| key.len() == 1 && value.chars().count() == 1),
+                "bundled entries violate scalar contract for {}",
+                slot.canonical_name()
+            );
+        }
+    }
+
+    let character_slot_names = character_slots(&embedded).map(|(slot, _)| slot);
+    let specs: Vec<_> = DictSlot::ALL
+        .iter()
+        .map(|&slot| {
+            let pairs = if character_slot_names.contains(&slot) {
+                vec![
+                    ("𠀀".into(), "𠀀".into()),
+                    ("𠀁".into(), "中".into()),
+                    ("𠀁".into(), "𠮷".into()),
+                ]
+            } else {
+                vec![("汉字".into(), "漢字詞".into())]
+            };
+            CustomDictSpec {
+                slot,
+                pairs,
+                mode: CustomDictMode::Append,
+            }
+        })
+        .collect();
+    let modified = embedded.with_custom_dicts(&specs).unwrap();
+    let constructed = DictionaryMaxlength::from_dicts_custom(&specs).unwrap();
+    for dict in [&constructed, &modified] {
+        // Both append paths retain base entries and the later custom value.
+        for (_, entries) in character_slots(dict) {
+            assert_eq!(entries.get(&['𠀀']), Some("𠀀"));
+            assert_eq!(entries.get(&['𠀁']), Some("𠮷"));
+            assert!(entries.len() > 2);
+        }
+        assert_eq!(dict.st_phrases.get(&['汉', '字']), Some("漢字詞"));
+    }
+
+    let override_spec = CustomDictSpec {
+        slot: DictSlot::STCharacters,
+        pairs: vec![("𠀁".into(), "中".into()), ("𠀁".into(), "𠮷".into())],
+        mode: CustomDictMode::Override,
+    };
+    // Construction-time override keeps the builder's first-wins behavior.
+    let constructed =
+        DictionaryMaxlength::from_dicts_custom(std::slice::from_ref(&override_spec)).unwrap();
+    assert_eq!(constructed.st_characters.len(), 1);
+    assert_eq!(constructed.st_characters.get(&['𠀁']), Some("中"));
+    // Post-load override retains last-wins behavior.
+    let updated = modified.with_custom_dicts(&[override_spec]).unwrap();
+    assert_eq!(updated.st_characters.len(), 1);
+    assert_eq!(updated.st_characters.get(&['𠀁']), Some("𠮷"));
+    let reset = CustomDictSpec {
+        slot: DictSlot::STCharacters,
+        pairs: vec![],
+        mode: CustomDictMode::Override,
+    };
+    assert!(
+        DictionaryMaxlength::from_dicts_custom(std::slice::from_ref(&reset))
+            .unwrap()
+            .st_characters
+            .is_empty()
+    );
+    assert!(updated
+        .with_custom_dicts(&[reset])
+        .unwrap()
+        .st_characters
+        .is_empty());
+}
+
+#[test]
+fn custom_character_files_validate_the_selected_candidate() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("character.txt");
+    fs::write(&path, "# alternatives\n𠀀\t𠀀 多字候選\n𠀁\t𠮷 其他候選\n").unwrap();
+    let spec = CustomDictFileSpec {
+        slot: DictSlot::JPSCharactersRev,
+        mode: CustomDictMode::Override,
+        files: vec![path.clone()],
+    };
+    for dict in [
+        DictionaryMaxlength::from_dicts_custom_files(std::slice::from_ref(&spec)).unwrap(),
+        DictionaryMaxlength::default()
+            .with_custom_dict_files(std::slice::from_ref(&spec))
+            .unwrap(),
+    ] {
+        assert_eq!(dict.jps_characters_rev.len(), 2);
+        assert_eq!(dict.jps_characters_rev.get(&['𠀀']), Some("𠀀"));
+        assert_eq!(dict.jps_characters_rev.get(&['𠀁']), Some("𠮷"));
+    }
+
+    for (line, field) in [("汉字\t漢", "key"), ("𠀁\t漢字 漢", "replacement")] {
+        fs::write(&path, format!("# invalid pair follows\n{line}\n")).unwrap();
+        for result in [
+            DictionaryMaxlength::from_dicts_custom_files(std::slice::from_ref(&spec)),
+            DictionaryMaxlength::default().with_custom_dict_files(std::slice::from_ref(&spec)),
+        ] {
+            let DictionaryError::LoadFileError {
+                path: actual,
+                lineno,
+                message,
+            } = result.unwrap_err()
+            else {
+                panic!("expected file error");
+            };
+            assert_eq!(Path::new(&actual), path.as_path());
+            assert_eq!(lineno, 2);
+            assert!(message.contains("JPSCharactersRev"), "{message}");
+            assert!(message.contains(field), "{message}");
+        }
+    }
+
+    // The same first multi-scalar candidate is valid for a phrase dictionary.
+    let phrase_spec = CustomDictFileSpec {
+        slot: DictSlot::JPSPhrases,
+        ..spec.clone()
+    };
+    for dict in [
+        DictionaryMaxlength::from_dicts_custom_files(std::slice::from_ref(&phrase_spec)).unwrap(),
+        DictionaryMaxlength::default()
+            .with_custom_dict_files(&[phrase_spec])
+            .unwrap(),
+    ] {
+        assert_eq!(dict.jps_phrases.get(&['𠀁']), Some("漢字"));
+    }
+
+    fs::write(&path, "missing tab\n").unwrap();
+    assert!(matches!(
+        DictionaryMaxlength::from_dicts_custom_files(std::slice::from_ref(&spec)),
+        Err(DictionaryError::LoadFileError { lineno: 1, .. })
+    ));
+    let missing = CustomDictFileSpec {
+        files: vec![dir.path().join("missing.txt")],
+        ..spec
+    };
+    assert!(matches!(
+        DictionaryMaxlength::default().with_custom_dict_files(&[missing]),
+        Err(DictionaryError::IoError(err)) if err.kind() == std::io::ErrorKind::NotFound
+    ));
 }

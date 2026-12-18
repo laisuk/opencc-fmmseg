@@ -118,6 +118,31 @@ For most terminology customization:
 
 If a custom entry appears to do nothing, first check that it was placed in the slot used by your conversion config.
 
+### Single-scalar custom entries
+
+The following character-level slots require exactly one Unicode scalar in each custom source key and effective
+replacement.
+
+- `STCharacters`, `TSCharacters`
+- `HKVariants`, `HKVariantsRev`, `TWVariants`, `TWVariantsRev`
+- `JPSCharacters`, `JPSCharactersRev`
+- `SealCharacters`, `SealCharactersRev`, `SealVariants`, `SealVariantsRev`
+- `STPunctuations`, `TSPunctuations`
+
+The bundled character-level dictionaries conform to this contract. Identity mappings such as `漢 -> 漢` and
+supplementary Unicode mappings such as `𠀀 -> 𠮷` are valid. A sequence of more than one Unicode scalar is invalid
+even when it displays as a single grapheme.
+
+In-memory custom pairs use the supplied replacement string as-is. For a custom plaintext file, the existing first
+whitespace-separated replacement candidate is validated. Additional candidates are ignored as usual. For example,
+`汉<TAB>漢 漢字` is valid because the selected replacement is `漢`, while `汉<TAB>漢字 漢` is invalid.
+
+This contract is scoped to construction-time and post-load custom dictionary specifications. Invalid in-memory pairs
+return
+`DictionaryError::IoError` with `InvalidData`. Invalid file entries return `DictionaryError::LoadFileError` with the
+file path and line number. Append, override, empty reset, and duplicate handling continue to follow the existing merge
+rules. Phrase slots such as `STPhrases`, `TWVariantsPhrases`, and `JPSPhrases` support multi-scalar mappings.
+
 ### TWVariantsPhrases / HKVariantsPhrases
 
 Regional phrase-level variant retention dictionaries applied before single-character regional variant conversion.

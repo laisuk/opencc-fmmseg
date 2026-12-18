@@ -13,6 +13,14 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - Update dictionary date.
 - Update cyrated Unicode Compatibility napping table.
 
+### Fixed
+
+- Enforced single-scalar keys and effective replacements for custom
+  entries in all 14 character, variant, and punctuation dictionary
+  slots, preserving character-level dictionary invariants.
+- Added file path and line number diagnostics for invalid custom
+  dictionary entries.
+
 ---
 
 ## [0.13.3] - 2026-12-09
