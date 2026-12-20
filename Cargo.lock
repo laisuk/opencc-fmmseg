@@ -598,7 +598,6 @@ name = "opencc-rs"
 version = "0.13.4"
 dependencies = [
  "clap",
- "clap_lex",
  "crc32fast",
  "encoding_rs",
  "flate2",

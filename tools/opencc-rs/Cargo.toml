@@ -23,7 +23,7 @@ memchr = "2.8"
 
 # Exact dependency pins to preserve MSRV (rustc 1.75.0):
 # clap_lex@1.0.1
-clap_lex = "=1.0"
+#clap_lex = "=1.0"
 
 # indexmap = "=2.11.4"
 # crc= "=3.3.0"
