@@ -236,7 +236,6 @@ name = "dict-generate"
 version = "0.13.4"
 dependencies = [
  "clap",
- "clap_lex",
  "opencc-fmmseg",
  "opencc-tool-common",
  "serde",
