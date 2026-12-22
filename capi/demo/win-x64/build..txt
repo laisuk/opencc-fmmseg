@@ -22,3 +22,5 @@ g++ -std=c++17 ^
 
 g++ -std=c++17 UseOpenccFmmsegHelper.cpp -I . -L . -lopencc_fmmseg_capi -o UseOpenccFmmsegHelper
 
+g++ -std=c++17 capi/demo/win-x64/UseOpenccFmmsegHelper.cpp -I capi/include -L target/x86_64-win7-windows-msvc/release -lopencc_fmmseg_capi -o target/x86_64-win7-windows-msvc/release/UseOpenccFmmsegHelper
+target/x86_64-win7-windows-msvc/release/UseOpenccFmmsegHelper
