@@ -394,7 +394,13 @@ void* opencc_new(void);
  * - an unknown custom dictionary mode;
  * - `pairs == NULL` while `pair_count > 0`;
  * - a NULL source or target string;
- * - invalid UTF-8 in a source or target string.
+ * - invalid UTF-8 in a source or target string;
+ * - a source or target containing anything other than one Unicode scalar
+ *   in a character, variant, or punctuation slot.
+ *
+ * The entire target string counts, including spaces. A supplementary
+ * character encoded in four UTF-8 bytes counts as one scalar. Use a phrase
+ * slot such as OPENCC_DICT_SLOT_ST_PHRASES for multi-scalar mappings.
  *
  * @param specs
  *     Pointer to a contiguous array of custom dictionary specifications.

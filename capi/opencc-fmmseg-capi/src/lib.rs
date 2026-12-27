@@ -136,6 +136,9 @@ pub extern "C" fn opencc_new() -> *mut OpenCC {
 ///
 /// `specs == NULL` is valid when `spec_count == 0` and selects the embedded
 /// dictionaries without overlays. Specs are applied in array order.
+/// Character, variant, and punctuation slots require exactly one Unicode
+/// scalar per source and target. The entire target string counts. Use a
+/// phrase slot for multi-scalar mappings such as `软件` → `軟體`.
 /// Success clears the calling thread's diagnostic.
 ///
 /// On failure, returns NULL and records a human-readable error retrievable

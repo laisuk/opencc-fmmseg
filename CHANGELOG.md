@@ -10,14 +10,17 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Update dictionary date.
-- Update cyrated Unicode Compatibility napping table.
+- Refreshed the bundled dictionaries and expanded the curated Unicode compatibility table.
+- Skip phrase lookups when the first two input characters cannot start a matching
+  Simplified-to-Traditional phrase.
 
 ### Fixed
 
 - Enforced single-scalar keys and effective replacements for custom
   entries in all 14 character, variant, and punctuation dictionary
   slots, preserving character-level dictionary invariants.
+- The C API now rejects invalid character mappings in `opencc_new_custom` and reports the failure through
+  `opencc_last_error`.
 - Added file path and line number diagnostics for invalid custom
   dictionary entries.
 

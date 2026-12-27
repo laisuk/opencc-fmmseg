@@ -52,7 +52,7 @@
 //! | `t2tw` / `t2twp` | [`OpenCC::t2tw`] / [`OpenCC::t2twp`] | Traditional to Taiwan variants |
 //! | `tw2t` / `tw2tp` | [`OpenCC::tw2t`] / [`OpenCC::tw2tp`] | Taiwan variants to Traditional |
 //! | `t2jp` / `jp2t` | [`OpenCC::t2jp`] / [`OpenCC::jp2t`] | Traditional and Japanese kanji variants |
-//! | `s2seal` / `t2seal` | [`OpenCC::s2seal`] / [`OpenCC::t2seal`] | Simplified/Traditional to Small Seal Script |
+//! | `s2seal` / `t2seal` | [`OpenCC::s2seal`] / [`OpenCC::t2seal`] | Simplified/Traditional to Small Seal Script; |
 //! | `seal2s` / `seal2t` | [`OpenCC::seal2s`] / [`OpenCC::seal2t`] | Small Seal Script to Simplified/Traditional |
 //!
 //! Regional configurations ending in `p` include regional vocabulary mappings.
@@ -134,6 +134,11 @@
 //!
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
+//!
+//! Character, variant, and punctuation slots require exactly one Unicode scalar
+//! on each side of a mapping. For example, `汉` → `漢` fits [`DictSlot::STCharacters`].
+//! Use [`DictSlot::STPhrases`] for a multi-character Simplified-to-Traditional
+//! mapping. File overlays validate only the first replacement candidate.
 //!
 //! # Error Reporting
 //!
