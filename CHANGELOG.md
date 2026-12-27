@@ -16,6 +16,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `opencc-rs` now replaces converted text files only after writing and flushing succeed.
+  A failed write or rename preserves the existing file. The CLI also rejects hard links
+  that point to the input file.
 - Enforced single-scalar keys and effective replacements for custom
   entries in all 14 character, variant, and punctuation dictionary
   slots, preserving character-level dictionary invariants.

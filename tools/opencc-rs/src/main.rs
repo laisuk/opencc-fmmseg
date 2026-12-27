@@ -9,8 +9,8 @@ use encoding_rs::Encoding;
 use office_converter::OfficeConverter;
 use opencc_fmmseg::{DetofuLevel, DetofuMap, DictionaryMaxlength, OpenCC, OpenccConfig};
 use opencc_tool_common::{parse_custom_dict_spec, read_convert_input};
-use std::fs::File;
-use std::io::{self, BufWriter, Write};
+mod output;
+use std::io::{self, Write};
 use std::path::Path;
 use std::sync::OnceLock;
 use text_converter::{
@@ -405,10 +405,6 @@ fn handle_convert(matches: &ArgMatches) -> Result<(), Box<dyn std::error::Error>
     let output_str = text_converter.convert(&input_str);
 
     let is_console_output = output_file.is_none();
-    let mut output: Box<dyn Write> = match output_file {
-        Some(file_name) => Box::new(BufWriter::new(File::create(file_name)?)),
-        None => Box::new(BufWriter::new(io::stdout().lock())),
-    };
 
     let final_output = if is_console_output && !output_str.ends_with('\n') {
         format!("{output_str}\n")
@@ -416,8 +412,9 @@ fn handle_convert(matches: &ArgMatches) -> Result<(), Box<dyn std::error::Error>
         output_str
     };
 
-    encode_and_write_output(&final_output, out_enc, &mut output)?;
-    output.flush()?;
+    output::write_output(output_file.map(Path::new), |writer| {
+        encode_and_write_output(&final_output, out_enc, writer)
+    })?;
 
     Ok(())
 }
@@ -698,7 +695,9 @@ fn validate_distinct_input_output<I: AsRef<Path>, O: AsRef<Path>>(
     let input_path = input.as_ref();
     let output_path = output.as_ref();
 
-    if input_path == output_path {
+    if input_path == output_path
+        || (output_path.try_exists()? && same_file::is_same_file(input_path, output_path)?)
+    {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!(
@@ -707,24 +706,6 @@ fn validate_distinct_input_output<I: AsRef<Path>, O: AsRef<Path>>(
             ),
         ));
     }
-
-    if output_path.exists() {
-        if let (Ok(input), Ok(output)) = (
-            std::fs::canonicalize(input_path),
-            std::fs::canonicalize(output_path),
-        ) {
-            if output == input {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!(
-                        "Input and output refer to the same file: {}",
-                        output_path.display()
-                    ),
-                ));
-            }
-        }
-    }
-
     Ok(())
 }
 
