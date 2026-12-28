@@ -221,3 +221,10 @@ Maintainers must track upstream/RustSec advisories, assess fixes against these
 retained paths, keep the license and this delta current, run the MSRV and workspace
 checks on dependency updates, and extend adversarial coverage as needed. Do not
 close an advisory solely because the external dependency vanished from Cargo.lock.
+
+### ZIP finalization errors
+
+Adapted the opencc-office cleanup fix from opencc_fmmgpu. Both consuming
+finish methods detach the output even on failure. Memory and file conversions
+use finish_after to discard partial archives on error. Tests count directory
+write attempts, check error propagation and verify implicit finalization.
