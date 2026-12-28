@@ -23,6 +23,47 @@ Port verification (2026-10-29, Windows x86_64 MSVC, Rust 1.75.0):
   `cargo clippy -p opencc-rs --all-targets --offline -- -D warnings -A clippy::items_after_test_module`
   passes. No lint suppression or unrelated source change was added.
 
+## DEFLATE state reuse
+
+The CLI now requests flate2 1.2 (locked to 1.2.0) with default features off
+and rust_backend enabled. ZipWriter keeps one spare encoder per writer.
+DeflateEncoder::reset finishes the old raw stream and returns the output
+before ZIP size accounting. A detached sink holds no writer. Only a matching
+compression level can reuse the reset encoder, including across Stored entries.
+The cache retains encoder memory until reuse, replacement or writer drop.
+Reader validation, CRC handling and raw copy follow the existing paths.
+
+Rust 1.75.0 Windows Release measurements used a temporary in-memory harness
+with a byte copy of R:\media\56-books.epub (1,750 entries). After one warm-up,
+medians of five passes for archive open, full decoded reads and equality checks
+were 135.5 ms baseline and 135.6 ms with decoder and encoder reuse. Decoder
+reuse via into_parts, reset(false) and new_with_decompress was dropped.
+Rebuilding from predecoded entries with original names and methods took
+736.7 ms baseline, 726.7 ms with both caches and 729.0 ms with encoder reuse
+alone. All rebuilds were 20,484,030 bytes. The roughly 1% writer gain is small
+relative to run variance. These timings exclude disk I/O and text conversion.
+
+A follow-up Rust 1.75.0 Release comparison used the same EPUB and rebuild
+workload in 15 interleaved ABBA blocks (A fresh encoder, B reuse). Each
+invocation ran one untimed warm-up and one measured rebuild through finish,
+checking the output size afterward. All 60 rebuilds matched the expected size.
+Times in milliseconds cover ZIP writing only. Each variant has 30 samples.
+
+| Variant | Median | p95 (nearest rank) | Sample standard deviation |    CV |
+|---------|-------:|-------------------:|--------------------------:|------:|
+| Fresh   | 730.88 |             766.78 |                     16.59 | 2.26% |
+| Reuse   | 724.98 |             759.84 |                     10.55 | 1.45% |
+
+Reuse reduced the median by 5.90 ms (0.81%). Comparing the two mean times
+within each block, reuse won 14 of 15 blocks with a median saving of 5.48 ms.
+We retained the single encoder cache because the small gain repeated across
+blocks and p95 also improved. End-to-end conversion speed was not measured.
+
+Regression tests compare raw payloads against fresh encoders across repeated
+and changed levels and Stored gaps, read entries in reverse with CRC checks,
+and cover empty and aborted entries. Rust 1.75.0 workspace tests with all
+features passed on Windows.
+
 ## Source and license
 
 Source: user-supplied trimmed `zip2-3.0.0.zip`, from
@@ -69,7 +110,7 @@ and unused random-access/writer helpers remain to avoid a broader refactor; they
 are private and covered by a module-local `allow(dead_code)`. No lint suppression
 was added to the core library.
 
-CLI direct dependencies added: `crc32fast = "1.5"`, `memchr = "2.7"`,
+Original integration dependencies: `crc32fast = "1.5"`, `memchr = "2.7"`,
 `indexmap = "=2.7.1"`, `flate2 = "=1.1.1"` with `rust_backend` and no default
 features. The last two are pinned to compatible versions. The external `zip`
 dependency was removed. Lockfile cleanup also removes ZIP-only Zopfli, zlib-rs,
