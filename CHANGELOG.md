@@ -10,6 +10,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Python: stream unchanged Office and EPUB entries and validate temporary archives
+  before replacing the destination. Preserve the original error if ZIP cleanup fails.
+- Python: reject EPUB destinations inside the source tree or aliasing source files.
+- Python: use document-specific font markers with `--keep-font` and reject missing,
+  duplicated or reordered markers.
+
 - Refreshed the bundled dictionaries and expanded the curated Unicode compatibility table.
 - Skip phrase lookups when the first two input characters cannot start a matching
   Simplified-to-Traditional phrase.
