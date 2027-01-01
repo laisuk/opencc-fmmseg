@@ -18,7 +18,6 @@ Python新手	Python小白
 Rust新手	Rust小白
 SQL隱碼攻擊	SQL注入 SQL注入攻擊
 SSO登入	SSO登錄
-Web 網站	Web 站點
 Web網站	Web站點
 三極體	三極管
 下拉式清單	下拉列表

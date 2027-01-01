@@ -10,7 +10,6 @@ SQL注入	SQL隱碼攻擊
 SQL注入攻擊	SQL隱碼攻擊
 SSO登錄	SSO登入
 U盤	隨身碟
-Web 站點	Web 網站
 Web站點	Web網站
 丁丁當	叮叮噹
 丁丁當當	叮叮噹噹
